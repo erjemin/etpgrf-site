@@ -1,7 +1,7 @@
-from pathlib import Path
+from django.conf import settings
 from django.test import TestCase, Client, override_settings
 from django.urls import reverse
-from django.conf import settings
+from etpgrf.typograph import Typographer
 
 
 @override_settings(SECURE_SSL_REDIRECT=False)
@@ -16,7 +16,7 @@ class VendorAssetsAndFallbackTestCase(TestCase):
     def test_vendor_static_files_exist(self):
         """Проверяем, что все скомпилированные/скопированные локальные файлы присутствуют в статике."""
         static_dir = settings.BASE_DIR.parent / 'public' / 'static'
-        
+
         required_files = [
             'vendor/bootstrap/bootstrap.min.css',
             'vendor/bootstrap/bootstrap.bundle.min.js',
@@ -100,6 +100,68 @@ class TypographViewsTestCase(TestCase):
         """Проверка эндпоинта сводной статистики."""
         response = self.client.get(reverse('stats_summary'))
         self.assertEqual(response.status_code, 200)
+
+    def test_html_options_require_detection(self):
+        """Проверяем, что HTML-операции не применяются без распознавания."""
+        response = self.client.post(
+            reverse('process_text'),
+            data={
+                'text': '<div>Тест</div>',
+                'langs': 'ru',
+                'html_indent': 'on',
+                'html_repair': 'on',
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('&lt;div&gt;Тест&lt;/div&gt;', response.content.decode('utf-8'))
+
+    def test_html_comment_repaired_only_when_enabled(self):
+        """Проверяем условное исправление комментария с лишним дефисом."""
+        data = {'text': '<!--- комментарий -->', 'langs': 'ru', 'html_detection': 'on'}
+        response = self.client.post(reverse('process_text'), data=data)
+        self.assertIn('- комментарий', response.content.decode('utf-8'))
+
+        data['html_repair'] = 'on'
+        response = self.client.post(reverse('process_text'), data=data)
+        self.assertIn('комментарий', response.content.decode('utf-8'))
+        self.assertNotIn('---', response.content.decode('utf-8'))
+
+    def test_typographer_html_mode_preserves_html_comments(self):
+        """Проверяет сохранение HTML-комментариев в HTML-режиме."""
+        source = '<!-- пример --><p>тест<!-- пример --></p>'
+
+        processed = Typographer(process_html=True).process(source)
+
+        self.assertEqual(processed, source)
+        self.assertEqual(processed.count('<!--'), 2)
+
+    def test_html_mode_preserves_comments_at_document_boundaries(self):
+        """Проверяет сохранение комментариев в начале и конце HTML-документа."""
+        source = '<!-- начало --><p>текст</p><!-- конец -->'
+
+        processed = Typographer(process_html=True).process(source)
+
+        self.assertEqual(processed, source)
+
+    def test_html_mode_preserves_multiple_comments_without_touching_markup(self):
+        """Проверяет сохранение нескольких HTML-комментариев и разметки документа."""
+        source = '<div><!-- первый --><span>текст</span><!-- второй --></div>'
+
+        processed = Typographer(process_html=True).process(source)
+
+        self.assertEqual(processed, source)
+
+    def test_process_text_endpoint_preserves_html_comments(self):
+        """Проверяет сохранение HTML-комментариев через пользовательский режим сайта."""
+        source = '<!-- пример --><p>тест<!-- пример --></p>'
+
+        response = self.client.post(
+            reverse('process_text'),
+            data={'text': source, 'langs': 'ru', 'html_detection': 'on'},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.content.decode('utf-8'), source)
 
     def test_seo_metadata_and_sitemap(self):
         """Проверка мета-тегов на главной странице и генерации sitemap.xml."""
