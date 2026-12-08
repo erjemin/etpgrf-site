@@ -165,6 +165,19 @@ class PostAdminForm(CodeMirrorFormMixin):
         """Применяет выбранные типографику и форматирование HTML перед сохранением."""
         cleaned_data = super().clean()
         if cleaned_data.get('etp_enable'):
+            title_typo = Typographer(
+                langs=cleaned_data.get('etp_language') or 'ru',
+                process_html=False,
+                quotes=cleaned_data.get('etp_quotes', True),
+                hyphenation=cleaned_data.get('etp_hyphenation', True),
+                sanitizer='etp' if cleaned_data.get('etp_sanitize') else None,
+                hanging_punctuation='both' if cleaned_data.get('etp_hanging_punctuation') else None,
+                mode=cleaned_data.get('etp_mode') or 'mixed',
+            )
+            value = cleaned_data.get('title')
+            if value:
+                cleaned_data['title'] = title_typo.process(value)
+
             typo = Typographer(
                 langs=cleaned_data.get('etp_language') or 'ru',
                 process_html=True,
@@ -174,7 +187,8 @@ class PostAdminForm(CodeMirrorFormMixin):
                 hanging_punctuation='both' if cleaned_data.get('etp_hanging_punctuation') else None,
                 mode=cleaned_data.get('etp_mode') or 'mixed',
             )
-            for field_name in ('title', 'excerpt', 'content'):
+
+            for field_name in ('excerpt', 'content'):
                 value = cleaned_data.get(field_name)
                 if value:
                     cleaned_data[field_name] = typo.process(value)
