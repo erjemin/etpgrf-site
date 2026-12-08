@@ -2,6 +2,7 @@ from django.contrib import admin
 from django import forms
 from django.forms import Textarea
 import html
+from djlint.api import format_text, load_config
 from etpgrf.typograph import Typographer
 from .models import Post
 
@@ -124,6 +125,12 @@ class PostAdminForm(CodeMirrorFormMixin):
         help_text="Формат спецсимволов (например, кавычек, тире, многоточий) в&nbsp;HTML: смешанный, юникod"
                   "&nbsp;или мнемоники&nbsp;&nbsp;&nbsp;"
     )
+    format_indent = forms.BooleanField(
+        label="Расставить отступы (HTML-верстка лесенкой)",
+        initial=False,
+        required=False,
+        help_text="После обработки типографом отформатировать HTML через djlint с отступом два пробела.",
+    )
 
     class Meta:
         model = Post
@@ -132,6 +139,7 @@ class PostAdminForm(CodeMirrorFormMixin):
             # Виртуальные для типографики
             'etp_enable', 'etp_language', 'etp_quotes', 'etp_hyphenation',
             'etp_sanitize', 'etp_hanging_punctuation', 'etp_mode',
+            'format_indent',
             # Реальные поля из модели
             'title', 'slug', 'post_type', 'is_published', 'published_at',
             'image', 'excerpt', 'content', 'seo_title',
@@ -142,9 +150,9 @@ class PostAdminForm(CodeMirrorFormMixin):
         """Настраивает CodeMirror только для существующих текстовых полей Post."""
         super().__init__(*args, **kwargs)
         field_options = {
-            'title': ('html', 'codemirror-width-l codemirror-min-height-2'),
+            'title': ('html', 'codemirror-width-l codemirror-no-lines'),
             'slug': ('text', 'codemirror-width-l codemirror-no-lines'),
-            'excerpt': ('html', 'codemirror-width-l codemirror-min-height-5'),
+            'excerpt': ('html', 'codemirror-width-xl codemirror-min-height-5'),
             'content': ('html', 'codemirror-width-xl codemirror-min-height-10'),
             'seo_title': ('text', 'codemirror-width-l codemirror-no-lines codemirror-min-height-2'),
             'seo_keywords': ('text', 'codemirror-width-l codemirror-no-lines codemirror-min-height-2'),
@@ -154,24 +162,35 @@ class PostAdminForm(CodeMirrorFormMixin):
             self.setup_codemirror_field(field_name, language, css_class)
 
     def clean(self):
-        """Типографирует HTML-поля, если пользователь включил обработку."""
+        """Применяет выбранные типографику и форматирование HTML перед сохранением."""
         cleaned_data = super().clean()
-        if not cleaned_data.get('etp_enable'):
-            return cleaned_data
+        if cleaned_data.get('etp_enable'):
+            typo = Typographer(
+                langs=cleaned_data.get('etp_language') or 'ru',
+                process_html=True,
+                quotes=cleaned_data.get('etp_quotes', True),
+                hyphenation=cleaned_data.get('etp_hyphenation', True),
+                sanitizer='etp' if cleaned_data.get('etp_sanitize') else None,
+                hanging_punctuation='both' if cleaned_data.get('etp_hanging_punctuation') else None,
+                mode=cleaned_data.get('etp_mode') or 'mixed',
+            )
+            for field_name in ('title', 'excerpt', 'content'):
+                value = cleaned_data.get(field_name)
+                if value:
+                    cleaned_data[field_name] = typo.process(value)
 
-        typo = Typographer(
-            langs=cleaned_data.get('etp_language') or 'ru',
-            process_html=True,
-            quotes=cleaned_data.get('etp_quotes', True),
-            hyphenation=cleaned_data.get('etp_hyphenation', True),
-            sanitizer='etp' if cleaned_data.get('etp_sanitize') else None,
-            hanging_punctuation='both' if cleaned_data.get('etp_hanging_punctuation') else None,
-            mode=cleaned_data.get('etp_mode') or 'mixed',
-        )
-        for field_name in ('title', 'excerpt', 'content'):
-            value = cleaned_data.get(field_name)
-            if value:
-                cleaned_data[field_name] = typo.process(value)
+        if cleaned_data.get('format_indent'):
+            config = load_config(
+                profile='html',
+                indent=2,
+                no_indent_inner_html=True,
+                max_attribute_length=600,
+                max_line_length=650,
+            )
+            for field_name in ('title', 'excerpt', 'content'):
+                value = cleaned_data.get(field_name)
+                if value:
+                    cleaned_data[field_name] = format_text(config, value)
         return cleaned_data
 
 
@@ -200,6 +219,7 @@ class PostAdmin(admin.ModelAdmin):
                     ('etp_language', 'etp_mode'),
                     ('etp_quotes', 'etp_hyphenation'),
                     ('etp_sanitize', 'etp_hanging_punctuation'),
+                    'format_indent',
                 ),
             },
         ),
