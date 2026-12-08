@@ -216,14 +216,14 @@ dev = ["mypy (>=1.15)"]
 
 [[package]]
 name = "etpgrf"
-version = "0.1.6.post1"
+version = "0.1.8"
 description = "Electro-Typographer: Python library for advanced web typography (non-breaking spaces, hyphenation, hanging punctuation and ."
 optional = false
 python-versions = ">=3.10"
 groups = ["main"]
 files = [
-    {file = "etpgrf-0.1.6.post1-py3-none-any.whl", hash = "sha256:0863b14385bdacdd405f137ca2ce6bdb6f683f0189e8c927196a1eee754366be"},
-    {file = "etpgrf-0.1.6.post1.tar.gz", hash = "sha256:984d201cff232a58c05b6f4455a50f822162520df829ad4d543bfe0b7fd962a9"},
+    {file = "etpgrf-0.1.8-py3-none-any.whl", hash = "sha256:28fceaa13b8fe7a7b0bd351816c928569908373d6f62814cfeaf8de920d35ca9"},
+    {file = "etpgrf-0.1.8.tar.gz", hash = "sha256:c5372fd5f8db6119fba4c7fb93ceb8ea9d964cf3e86b0e45cd84372b23646df0"},
 ]
 
 [package.dependencies]
@@ -867,4 +867,4 @@ files = [
 [metadata]
 lock-version = "2.1"
 python-versions = "^3.13"
-content-hash = "80b949058d3121ded5cda3a7e5eae384d99faef9f542224ac2ed50e94761021e"
+content-hash = "b87c4f61cd49584232710823153a0573e49f1c0e991a2320732358903a1f43aa"
