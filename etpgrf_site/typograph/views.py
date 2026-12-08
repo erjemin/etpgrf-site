@@ -3,11 +3,26 @@ from django.http import HttpResponse, JsonResponse
 from django.db.models import F, Sum
 from django.utils import timezone
 from django.views.decorators.http import require_POST
+from djlint.api import format_text, load_config
 from etpgrf.typograph import Typographer
 from etpgrf.layout import LayoutProcessor
 from etpgrf.hyphenation import Hyphenator
 from .models import DailyStat
 import time
+import re
+
+
+HTML_MARKUP_RE = re.compile(r"<!--|<!DOCTYPE\b|</?[A-Za-z][^>]*>|<[A-Za-z][^>]*?/>", re.IGNORECASE)
+
+
+def looks_like_html(text):
+    """Проверяет, похож ли текст на HTML-разметку."""
+    return bool(HTML_MARKUP_RE.search(text))
+
+
+def repair_html_comments(text):
+    """Исправляет лишний дефис в начале HTML-комментариев."""
+    return re.sub(r"<!---+(?=\s|[^-])", "<!--", text)
 
 
 def index(request):
@@ -72,6 +87,13 @@ def process_text(request):
     if request.method == 'POST':
         text = request.POST.get(key='text', default='')
 
+        html_detection_enabled = request.POST.get('html_detection') == 'on'
+        html_detected = html_detection_enabled and looks_like_html(text)
+        repair_html_enabled = html_detected and request.POST.get('html_repair') == 'on'
+        indent_html_enabled = html_detected and request.POST.get('html_indent') == 'on'
+        if repair_html_enabled:
+            text = repair_html_comments(text)
+
         # 1. Читаем базовые настройки
         langs = request.POST.get(key='langs', default='ru')
 
@@ -121,7 +143,7 @@ def process_text(request):
         # 6. Собираем общие опции
         options = {
             'langs': langs,
-            'process_html': True,
+            'process_html': html_detected,
             'quotes': request.POST.get('quotes') == 'on',
             'layout': layout_option,
             'unbreakables': request.POST.get(key='unbreakables') == 'on',
@@ -138,6 +160,15 @@ def process_text(request):
         typo = Typographer(**options)
         # Обрабатываем текст в Типографе
         processed = typo.process(text)
+        if html_detected and indent_html_enabled:
+            config = load_config(
+                profile='html',
+                indent=2,
+                no_indent_inner_html=True,
+                max_attribute_length=600,
+                max_line_length=650,
+            )
+            processed = format_text(config, processed)
         end_time = time.perf_counter()
         
         duration_ms = (end_time - start_time) * 1000
